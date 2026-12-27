@@ -210,6 +210,86 @@ class TestCSVTableAppendWrite:
         await table.close()
 
 
+class TestCSVTableLength:
+    """Verify length() counts CSV rows rather than physical newlines."""
+
+    @pytest.fixture
+    def storage(self, tmp_path: Path) -> FileStorage:
+        """Create a FileStorage rooted at a temp directory."""
+        return FileStorage(base_dir=str(tmp_path))
+
+    async def test_length_matches_rows_with_quoted_newlines(
+        self,
+        storage: FileStorage,
+        tmp_path: Path,
+    ):
+        """Quoted fields containing newlines count as a single row."""
+        file_path = tmp_path / "notes.csv"
+        _write_seed_csv(
+            file_path,
+            [
+                {"id": "r1", "text": "line1\nline2"},
+                {"id": "r2", "text": "plain"},
+            ],
+        )
+
+        table = CSVTable(storage, "notes")
+        rows = [row async for row in table]
+
+        assert len(rows) == 2
+        assert await table.length() == 2
+
+    async def test_length_without_trailing_newline(
+        self,
+        storage: FileStorage,
+        tmp_path: Path,
+    ):
+        """A final row without a trailing newline is still counted."""
+        file_path = tmp_path / "rows.csv"
+        file_path.write_text("id,val\nr1,one\nr2,two", encoding="utf-8", newline="")
+
+        table = CSVTable(storage, "rows")
+
+        assert len([row async for row in table]) == 2
+        assert await table.length() == 2
+
+    async def test_length_with_crlf_and_quoted_newlines(
+        self,
+        storage: FileStorage,
+        tmp_path: Path,
+    ):
+        """CRLF line endings and embedded newlines are counted per row."""
+        file_path = tmp_path / "crlf.csv"
+        file_path.write_bytes(b'id,text\r\nr1,"a\r\nb"\r\nr2,c')
+
+        table = CSVTable(storage, "crlf")
+
+        assert len([row async for row in table]) == 2
+        assert await table.length() == 2
+
+    async def test_length_of_empty_file(
+        self,
+        storage: FileStorage,
+        tmp_path: Path,
+    ):
+        """An empty file has zero rows, not -1."""
+        file_path = tmp_path / "empty.csv"
+        file_path.write_text("", encoding="utf-8", newline="")
+
+        assert await CSVTable(storage, "empty").length() == 0
+
+    async def test_length_of_header_only_file(
+        self,
+        storage: FileStorage,
+        tmp_path: Path,
+    ):
+        """A file with only a header has zero rows."""
+        file_path = tmp_path / "header.csv"
+        file_path.write_text("id,text\n", encoding="utf-8", newline="")
+
+        assert await CSVTable(storage, "header").length() == 0
+
+
 class TestCSVTableCloseIdempotent:
     """Verify close() can be called multiple times safely."""
 

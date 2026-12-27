@@ -1,0 +1,4 @@
+{
+  "type": "patch",
+  "description": "Count CSV rows with csv.reader in CSVTable.length so quoted newlines and missing trailing newlines are handled correctly."
+}
