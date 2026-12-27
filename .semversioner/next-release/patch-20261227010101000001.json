@@ -1,0 +1,4 @@
+{
+  "type": "patch",
+  "description": "Share the MemoryCache store between parent and child caches."
+}
